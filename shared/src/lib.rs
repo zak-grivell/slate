@@ -9,6 +9,21 @@ pub struct TypstFileMetaData {
     pub links: Vec<String>,
     pub path: TypstFilePath,
 }
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct Flashcard {
+    pub id: String,
+    pub source: TypstFilePath,
+    pub tags: Vec<String>,
+    pub question_html: String,
+    pub answer_html: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct ReviewDeck {
+    pub cards: Vec<Flashcard>,
+    pub skipped_notes: Vec<String>,
+}
 use std::{fmt, path::Path};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,4 +103,54 @@ pub enum ServerEvent {
 pub enum ClientEvent {
     FileMoved(TypstFilePath),
     Follow,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CardHistory {
+    pub due: u64,
+    pub interval_days: u64,
+    pub missed: bool,
+}
+
+pub type ReviewHistory = std::collections::BTreeMap<String, CardHistory>;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum Grade {
+    Again,
+    Medium,
+    Known,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReviewMode {
+    All,
+    Missed,
+    #[default]
+    Spaced,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewSettings {
+    pub group: String,
+    pub mode: ReviewMode,
+    pub show_source: bool,
+    // Each step doubles frequency. Step 2 is the original schedule.
+    pub speed: u8,
+}
+
+impl Default for ReviewSettings {
+    fn default() -> Self {
+        Self {
+            group: String::new(),
+            mode: ReviewMode::Spaced,
+            show_source: true,
+            speed: 2,
+        }
+    }
+}
+
+impl ReviewSettings {
+    pub fn delay(&self, seconds: u64) -> u64 {
+        seconds * 4 / (1 << self.speed.min(4))
+    }
 }

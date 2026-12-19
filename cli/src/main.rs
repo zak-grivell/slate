@@ -14,9 +14,10 @@ use tokio::{
 };
 
 mod lsp;
+mod tui;
 
 #[derive(Parser)]
-#[command(name = "slate")]
+#[command(name = "slate", bin_name = "slate")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -24,8 +25,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Serve a live web preview for a Typst file or vault.
+    /// Preview a Typst file or vault in the browser or with --tui.
     Preview {
+        /// Render in the terminal instead of starting the web server.
+        #[arg(long, conflicts_with_all = ["port","no_open","parent_pid","announce_port"])]
+        tui: bool,
+        #[command(flatten)]
+        display: tui::Display,
         #[arg(default_value = ".")]
         path: PathBuf,
         /// Port to listen on. Use 0 to let the OS choose an available port.
@@ -38,6 +44,8 @@ enum Commands {
         #[arg(long, hide = true)]
         announce_port: bool,
     },
+    /// Review Typst flashcards in the terminal.
+    Cards(tui::Cards),
     /// Run an LSP proxy around Tinymist with Slate link navigation.
     Lsp {
         /// Preview port. Use 0 to let the OS choose an available port.
@@ -55,12 +63,21 @@ async fn main() {
 
     match cli.command {
         Commands::Preview {
+            tui,
+            display,
             path,
             port,
             no_open,
             parent_pid,
             announce_port,
-        } => run_preview(path, port, !no_open, parent_pid, announce_port).await,
+        } => {
+            if tui {
+                tui::finish(tokio::task::block_in_place(|| tui::preview(path, display)))
+            } else {
+                run_preview(path, port, !no_open, parent_pid, announce_port).await
+            }
+        }
+        Commands::Cards(args) => tui::finish(tokio::task::block_in_place(|| tui::cards(args))),
         Commands::Lsp { port, no_open } => {
             if let Err(err) = lsp::run(port, !no_open).await {
                 eprintln!("slate lsp: {err}");

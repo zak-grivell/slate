@@ -1,5 +1,6 @@
 use blake3::{self};
 use notify::{RecommendedWatcher, RecursiveMode::NonRecursive, Watcher, recommended_watcher};
+use slate_shared::{Flashcard, TypstFilePath};
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet, hash_map::Entry},
@@ -11,7 +12,7 @@ use thiserror::Error;
 use typst::{
     Document,
     diag::{FileError, FileResult},
-    foundations::{Bytes, Label, Str},
+    foundations::{Array, Bytes, Dict, Label, Str, Value},
     introspection::MetadataElem,
     syntax::{FileId, Source, VirtualPath},
     utils::PicoStr,
@@ -20,7 +21,49 @@ use typst_as_lib::{
     TypstAsLibError, TypstEngine, TypstTemplateCollection, file_resolver::FileResolver,
     typst_kit_options::TypstKitFontOptions,
 };
-use typst_html::HtmlDocument;
+use typst_html::{HtmlDocument, HtmlNode};
+
+// These rules are only included by the terminal reader. Without them the
+// experimental HTML target silently drops ordinary Typst equations and shapes.
+const TERMINAL_TEMPLATE: (&str, &str) = (
+    "__slate_terminal.typ",
+    r#"
+#show math.equation: it => {
+  show: if it.block { content => content } else { box }
+  html.frame(it)
+}
+#show rect: html.frame
+#show square: html.frame
+#show circle: html.frame
+#show ellipse: html.frame
+#show polygon: html.frame
+#show line: html.frame
+#show curve: html.frame
+#if "note" in sys.inputs {
+  include sys.inputs.note
+} else {
+  for card in sys.inputs.cards {
+    html.elem("div")[#card.q]
+    html.elem("div")[#card.a]
+  }
+}
+"#,
+);
+
+const REVIEW_TEMPLATE: (&str, &str) = (
+    "__slate_review.typ",
+    r#"
+#show math.equation: equation => {
+  show: if equation.block { it => it } else { box }
+  let wrapper = if equation.block { "div" } else { "span" }
+  html.elem(wrapper, attrs: (class: "slate-review-math"))[#html.frame(equation)]
+}
+#for card in sys.inputs.cards {
+  html.elem("div")[#card.q]
+  html.elem("div")[#card.a]
+}
+"#,
+);
 
 #[derive(Debug, Clone)]
 pub struct CompiledDoccument {
@@ -30,16 +73,7 @@ pub struct CompiledDoccument {
 
 impl CompiledDoccument {
     pub fn render(&self) -> Result<String, TypstAsLibError> {
-        typst_html::html(self.doc.as_ref().map_err(Clone::clone)?).map_err(|errors| {
-            TypstAsLibError::Unspecified(
-                errors
-                    .into_iter()
-                    .map(|err| err.message)
-                    .collect::<Vec<_>>()
-                    .join("\n")
-                    .into(),
-            )
-        })
+        encode_html(self.doc.as_ref().map_err(Clone::clone)?)
     }
 
     pub fn metadata_query(&self, s: &str) -> Result<Vec<String>, TypstAsLibError> {
@@ -60,6 +94,19 @@ impl CompiledDoccument {
             })
             .collect())
     }
+}
+
+fn encode_html(doc: &HtmlDocument) -> Result<String, TypstAsLibError> {
+    typst_html::html(doc).map_err(|errors| {
+        TypstAsLibError::Unspecified(
+            errors
+                .into_iter()
+                .map(|err| err.message)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .into(),
+        )
+    })
 }
 
 #[derive(Debug, Error)]
@@ -132,25 +179,125 @@ pub struct TypstBridge {
 }
 
 impl TypstBridge {
+    pub fn terminal_html(&self, path: &Path) -> Result<String, TypstAsLibError> {
+        let mut inputs = Dict::new();
+        inputs.insert(
+            "note".into(),
+            Value::Str(path.to_string_lossy().as_ref().into()),
+        );
+        let doc: HtmlDocument = self
+            .engine
+            .compile_with_input(TERMINAL_TEMPLATE.0, inputs)
+            .output?;
+        encode_html(&doc)
+    }
+
+    pub fn flashcards(&mut self, file: &PathBuf) -> Result<Vec<Flashcard>, String> {
+        self.cards_with_template(file, REVIEW_TEMPLATE.0)
+    }
+
+    pub fn terminal_flashcards(&mut self, file: &PathBuf) -> Result<Vec<Flashcard>, String> {
+        self.cards_with_template(file, TERMINAL_TEMPLATE.0)
+    }
+
+    fn cards_with_template(
+        &mut self,
+        file: &PathBuf,
+        template: &str,
+    ) -> Result<Vec<Flashcard>, String> {
+        let compiled = self.compile(file).map_err(|err| err.to_string())?;
+        let doc = compiled.doc.as_ref().map_err(|err| err.to_string())?;
+        let label = Label::new(PicoStr::get("flashcard").unwrap()).unwrap();
+        let (ids, values): (Vec<_>, Vec<_>) = doc
+            .introspector()
+            .query(&typst::foundations::Selector::Label(label))
+            .into_iter()
+            .filter_map(|element| {
+                let metadata = element.to_packed::<MetadataElem>()?;
+                let Value::Dict(card) = &metadata.value else {
+                    return None;
+                };
+                let Value::Str(id) = card.get("id").ok()? else {
+                    return None;
+                };
+                card.get("q").ok()?;
+                card.get("a").ok()?;
+                Some((id.as_str().to_owned(), Value::Dict(card.clone())))
+            })
+            .unzip();
+
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let tags = compiled
+            .metadata_query("tag")
+            .map_err(|err| err.to_string())?;
+        let mut inputs = Dict::new();
+        inputs.insert("cards".into(), Value::Array(Array::from_iter(values)));
+        let mut rendered: HtmlDocument = self
+            .engine
+            .compile_with_input(template, inputs)
+            .output
+            .map_err(|err| err.to_string())?;
+        let sides: Vec<_> = rendered
+            .root
+            .children
+            .iter()
+            .find_map(|node| match node {
+                HtmlNode::Element(element) if &*element.tag.resolve() == "body" => {
+                    Some(&element.children)
+                }
+                _ => None,
+            })
+            .ok_or("Review output has no HTML body")?
+            .iter()
+            .filter_map(|node| match node {
+                HtmlNode::Element(element) if &*element.tag.resolve() == "div" => {
+                    Some(element.clone())
+                }
+                _ => None,
+            })
+            .collect();
+
+        if sides.len() != ids.len() * 2 {
+            return Err("Review output is missing a card side".into());
+        }
+
+        let source = TypstFilePath(file.strip_prefix(".").unwrap_or(file).to_path_buf());
+        ids.into_iter()
+            .zip(sides.chunks_exact(2))
+            .map(|(id, pair)| {
+                let mut render_side = |side: usize| {
+                    rendered.root = pair[side].clone();
+                    encode_html(&rendered)
+                        .map(|html| html.trim_start_matches("<!DOCTYPE html>").trim().to_owned())
+                        .map_err(|err| err.to_string())
+                };
+                Ok(Flashcard {
+                    id,
+                    source: source.clone(),
+                    tags: tags.clone(),
+                    question_html: render_side(0)?,
+                    answer_html: render_side(1)?,
+                })
+            })
+            .collect()
+    }
+
     pub fn compile(&mut self, file: &PathBuf) -> Result<&CompiledDoccument, FinalFileError> {
         let content = read_typst_file(file)?;
 
         let current_hash = blake3::hash(content.as_bytes());
 
         match self.cache.entry(file.clone()) {
-            Entry::Vacant(entry) => {
-                println!("Cache miss generating");
-
-                Ok(entry.insert(CompiledDoccument {
-                    input_hash: current_hash,
-                    doc: self.engine.compile(file.to_string_lossy().as_ref()).output,
-                }))
-            }
+            Entry::Vacant(entry) => Ok(entry.insert(CompiledDoccument {
+                input_hash: current_hash,
+                doc: self.engine.compile(file.to_string_lossy().as_ref()).output,
+            })),
 
             Entry::Occupied(mut entry) => {
                 if entry.get().input_hash != current_hash {
-                    println!("regenerating");
-
                     *entry.get_mut() = CompiledDoccument {
                         input_hash: current_hash,
                         doc: self.engine.compile(file.to_string_lossy().as_ref()).output,
@@ -293,7 +440,6 @@ impl SmartFileResolver {
 
                     for p in e.paths {
                         let Ok(local) = p.strip_prefix(*loc.clone()) else {
-                            println!("could not remove prefix {:?}", loc);
                             continue;
                         };
 
@@ -314,6 +460,7 @@ impl Default for TypstBridge {
     fn default() -> Self {
         TypstBridge {
             engine: TypstEngine::builder()
+                .with_static_source_file_resolver([REVIEW_TEMPLATE, TERMINAL_TEMPLATE])
                 .add_file_resolver(SmartFileResolver::new(PathBuf::from(".")))
                 .with_package_file_resolver()
                 .search_fonts_with(TypstKitFontOptions::default())

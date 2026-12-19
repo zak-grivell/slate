@@ -43,7 +43,7 @@ where
     F: FnMut(T) + 'static,
 {
     let messenger = use_context::<Messenger<T>>();
-    let mut last_seen = use_signal(|| 0u64);
+    let mut last_seen = use_signal(|| messenger.latest().map_or(0, |message| message.id));
 
     use_effect(move || {
         let Some(message) = messenger.latest() else {

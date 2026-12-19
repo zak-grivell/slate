@@ -65,22 +65,11 @@ pub fn Base16Theme() -> Element {
         .read()
         .as_ref()
         .and_then(|res| res.as_ref().ok())
-        .map(|v| get_colors_css(v));
+        .map_or_else(|| get_colors_css(&[]), |colors| get_colors_css(colors));
 
     rsx! {
         document::Stylesheet { href: "/assets/tailwind.css" }
-
-        document::Style {
-            {
-                match css {
-                    Some(value) => value,
-                    None => {
-                        println!("error getting css");
-                        String::new()
-                    }
-                }
-            }
-        }
+        document::Style { {css} }
     }
 }
 

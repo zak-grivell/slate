@@ -12,3 +12,4 @@ serde = { version = "1.0.228", features = ["derive"] }
 slate-bridge = { path = "../bridge" }
 tokio = "1.52.3"
 slate-shared = { path = "../shared" }
+rusqlite = { version = "0.37", features = ["bundled"] }

@@ -65,6 +65,8 @@
           postInstall = ''
             cp -R target/slate-bundle/public "$out/bin/public"
             cp client/assets/tailwind.css "$out/bin/public/assets/tailwind.css"
+            cp client/assets/{apple-touch-icon.png,slate.svg} "$out/bin/public/"
+            sed -i -f app/icons.sed "$out/bin/public/index.html"
           '';
 
           postFixup = ''
@@ -73,6 +75,7 @@
                 wrapProgram "$bin" --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.tinymist]}
               fi
             done
+            ln -s slate-cli "$out/bin/slate"
           '';
 
           meta = with pkgs.lib; {

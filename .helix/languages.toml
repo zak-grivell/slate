@@ -1,0 +1,29 @@
+
+[language-server.codebook]
+command = "codebook-lsp"
+args = ["serve"]
+
+[language-server.tinymist]
+command = "tinymist"
+config = { lint.enabled = true, lint.when = "onType" }
+
+[language-server.slate]
+command = "slate-cli"
+args = [ "lsp" ]
+
+
+[language-server.harper-ls]
+command = "harper-ls"
+args = ["--stdio"]
+
+[language-server.harper-ls.config.harper-ls]
+excludePatterns = [
+  '[\{\[\(][^{}\[\]\(\)]*?"[^"]*?"[^{}\[\]\(\)]*?[\}\]\)]'
+]
+
+[language-server.harper-ls.config.harper-ls.linters]
+SentenceCapitalization = false
+# Example use in markdown:
+[[language]]
+name = "typst"
+language-servers = ["slate"]

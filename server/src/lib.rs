@@ -1,3 +1,4 @@
+pub mod reviews;
 use dioxus::{
     fullstack::{
         CborEncoding, JsonEncoding, JsonStream, Lazy, Streaming, WebSocketOptions, Websocket,
@@ -7,11 +8,8 @@ use dioxus::{
 use futures::{SinkExt, StreamExt, stream::FuturesUnordered};
 use notify::{EventKind, RecursiveMode, Watcher};
 use slate_bridge::TypstBridge;
-use slate_shared::{ClientEvent, ServerEvent, TypstFileMetaData, TypstFilePath};
-use std::{
-    path::PathBuf,
-    sync::OnceLock,
-};
+use slate_shared::{ClientEvent, ReviewDeck, ServerEvent, TypstFileMetaData, TypstFilePath};
+use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
 use tokio::sync::{Mutex, mpsc, watch};
 
 static FOCUSED_FILE: OnceLock<watch::Sender<Option<TypstFilePath>>> = OnceLock::new();
@@ -79,6 +77,48 @@ pub async fn files_stream() -> ServerFnResult<Streaming<TypstFileMetaData, JsonE
             }
         }
     }))
+}
+
+pub async fn review_deck() -> ServerFnResult<ReviewDeck> {
+    tokio::task::spawn_blocking(|| {
+        let mut files = find_typst_files(PathBuf::from("."));
+        files.sort();
+
+        let mut deck = ReviewDeck {
+            cards: Vec::new(),
+            skipped_notes: Vec::new(),
+        };
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut compiler = TYPST_BRIDGE.blocking_lock();
+        for file in files {
+            match compiler.flashcards(&file) {
+                Ok(cards) => {
+                    for card in cards {
+                        if let Some(&index) = seen.get(&card.id) {
+                            let existing = &mut deck.cards[index];
+                            existing.tags.extend(card.tags);
+                            existing.tags.sort();
+                            existing.tags.dedup();
+                        } else {
+                            seen.insert(card.id.clone(), deck.cards.len());
+                            deck.cards.push(card);
+                        }
+                    }
+                }
+                Err(err) => {
+                    eprintln!("Could not load flashcards from {}: {err}", file.display());
+                    deck.skipped_notes.push(TypstFilePath(file).display());
+                }
+            }
+        }
+        deck
+    })
+    .await
+    .map_err(|err| ServerFnError::ServerError {
+        message: err.to_string(),
+        code: 500,
+        details: None,
+    })
 }
 
 pub async fn get_colors() -> ServerFnResult<Vec<String>> {

@@ -1,0 +1,120 @@
+.slate-page {
+    height: 100dvh;
+    overflow-y: auto;
+    background: var(--base01);
+    color: var(--base05);
+    font: 1rem/1.65 system-ui, sans-serif;
+    scroll-padding-top: 5rem;
+}
+.slate-page article {
+    margin: auto;
+    max-width: 46rem;
+    padding: 0 clamp(1.15rem, 5vw, 3rem) 6rem;
+}
+.slate-note-navigation {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--base01);
+    padding-block: max(.4rem, env(safe-area-inset-top)) .4rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--base02);
+    font-size: .94rem;
+}
+.slate-note-navigation :is(button, a) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+    gap: .45rem;
+    font-weight: 550;
+}
+.slate-note-navigation > a, .note-search button { color: var(--base0D); }
+.slate-note-navigation > button[aria-expanded] {
+    border-radius: 2rem;
+    background: var(--base00);
+    padding-inline: 1rem;
+}
+.slate-note-navigation :is(a,button):active, .note-index li a:active { transform: scale(.97); }
+.slate-page :focus-visible { outline: 2px solid var(--base0D); outline-offset: 2px; }
+.note-body { font-size: clamp(1.07rem, 1rem + .3vw, 1.18rem); overflow-wrap: anywhere; }
+.note-body :is(h1,h2,h3,h4,h5,h6) {
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    margin: 1.8em 0 .65em;
+    text-wrap: balance;
+}
+.note-body h2 { font-size: 1.55em; }
+.note-body h3 { font-size: 1.28em; }
+.note-body > :is(h1,h2):first-of-type {
+    font-size: clamp(2rem, 7vw, 2.6rem);
+    margin-top: 2rem;
+    letter-spacing: -.04em;
+}
+.note-body p { margin: 0 0 1em; }
+.note-body :is(ol, ul) { list-style: revert; padding-left: 1.35em; margin-block: 1em; }
+.note-body li { margin-block: .4em; }
+.note-body li::marker { color: var(--base0D); }
+.note-body a { color: var(--base0D); text-underline-offset: .2em; text-decoration: underline; }
+.note-body blockquote { border-left: 3px solid var(--base0D); padding-left: 1rem; }
+.note-body :is(pre, table) { display: block; overflow-x: auto; margin-block: 1rem; }
+.note-body pre { padding: 1rem; background: var(--base00); border-radius: .8rem; font-size: .9em; }
+.note-body :is(th,td) { border-bottom: 1px solid var(--base02); padding: .45em .75em; }
+.note-body span:has(> svg) { max-width: 100%; overflow-x: auto; padding-block: .65em; margin-block: -.65em; vertical-align: middle; }
+.note-body svg [fill="#000000"] { fill: currentColor; }
+.note-index > ul { list-style: none; padding: 0; }
+.note-index > ul > li { margin-bottom: .85rem; }
+.note-index > ul > li > a {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    min-height: 5rem;
+    border-radius: 1.1rem;
+    background: var(--base00);
+    color: var(--base05);
+    box-shadow: 0 3px 0 var(--base02);
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: transform .14s;
+}
+.note-index li > a::before {
+    content: "";
+    flex: none;
+    width: 1.55rem;
+    height: 1.95rem;
+    border-radius: .2rem .35rem .35rem .2rem;
+    background: linear-gradient(90deg, transparent 15%, #ffffff70 15% 21%, transparent 21%), var(--book, var(--base0D));
+    box-shadow: inset 0 -3px #0002, inset 0 -5px #ffffffb0;
+}
+.note-index li:nth-child(4n+2) { --book: var(--base0E); }
+.note-index li:nth-child(4n+3) { --book: var(--base0C); }
+.note-index li:nth-child(4n+4) { --book: var(--base09); }
+.note-index li > a::after { content: "›"; margin-left: auto; font-size: 1.45rem; font-weight: 400; }
+.note-search {
+    position: fixed;
+    inset: 0;
+    background: #10142b66;
+    display: grid;
+    place-items: start center;
+    padding: max(1rem, env(safe-area-inset-top)) .75rem;
+    z-index: 5;
+}
+.note-search > div {
+    width: min(100%, 36rem);
+    background: var(--base00);
+    padding: .9rem;
+    border-radius: 1.25rem;
+    max-height: 88dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.note-search input { background: var(--base01); width: calc(100% - 4rem); padding: .6rem .8rem; border-radius: .75rem; }
+.note-search button { float: right; }
+.note-search ul { margin-top: .7rem; }
+.note-search a { padding: .65rem; overflow-wrap: anywhere; border-radius: .6rem; }
+.note-search .selected, .note-search a:hover, .note-index li a:hover { background: var(--base02); }

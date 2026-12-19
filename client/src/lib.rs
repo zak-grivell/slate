@@ -3,12 +3,14 @@ use dioxus::prelude::*;
 mod file_viewer;
 mod messages;
 mod picker;
+mod review;
 mod route_path;
 mod theme;
 
 use file_viewer::FileViewer;
 use file_viewer::Follow;
 use messages::use_messenger;
+use review::Review;
 use slate_shared::TypstFilePath;
 
 #[component]
@@ -33,6 +35,8 @@ pub enum AppRoute {
     Follow {},
     #[route("/file/:..path")]
     FileViewer { path: TypstFilePath },
+    #[route("/review")]
+    Review {},
 }
 
 #[component]

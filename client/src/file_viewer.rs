@@ -1,3 +1,4 @@
+use crate::AppRoute;
 use crate::picker::Picker;
 use crate::theme::Base16Theme;
 use dioxus::fullstack::{WebSocketOptions, use_websocket};
@@ -7,6 +8,7 @@ use slate_shared::{ClientEvent, ServerEvent, TypstFilePath};
 
 #[component]
 fn RenderedDoccument(path: Option<TypstFilePath>) -> Element {
+    let is_index = path.as_ref().is_some_and(|p| p.display().ends_with("vault.typ"));
     let initial_path = path.clone();
     let mut socket =
         use_websocket(move || file_watcher(initial_path.clone(), WebSocketOptions::new()));
@@ -38,7 +40,7 @@ fn RenderedDoccument(path: Option<TypstFilePath>) -> Element {
     rsx! {
         match &*content.read() {
             Ok(html) => rsx! {
-                div { dangerous_inner_html: "{html}" }
+                div { class: if is_index { "note-body note-index" } else { "note-body" }, dangerous_inner_html: "{html}" }
             },
             Err(err) => rsx! {
                 div {
@@ -63,42 +65,55 @@ pub fn Follow() -> Element {
 #[component]
 fn Viewer(path: Option<TypstFilePath>) -> Element {
     let nav = use_navigator();
-    crate::messages::use_receiver::<Event<KeyboardData>, _>(move |event| {
-        if event.key() == Key::Character("m".into()) {
-            nav.push(crate::AppRoute::Follow {});
+    crate::messages::use_receiver::<Event<KeyboardData>, _>(move |event| match event.key() {
+        Key::Character(key) if key == "m" => {
+            nav.push(AppRoute::Follow {});
         }
+        Key::Character(key) if key == "r" && event.modifiers().is_empty() => {
+            nav.push(AppRoute::Review {});
+        }
+        _ => {}
     });
     rsx! {
-        Picker {}
-        Base16Theme {}
-
-        main {
-            class: "p-0 m-0 h-screen w-screen bg-base00 overflow-hidden",
-            background_image: "radial-gradient(var(--base03) 1px, transparent 1px)",
-            background_size: "22px 22px",
-
-            div { class: "
-                    overflow-y-auto
-                    h-full
-                ",
-                article { class: "
-                        mt-0 min-[42rem]:mt-5
-                        mb-0 min-[42rem]:mb-20
-
-                        min-h-screen min-[42rem]:min-h-dvh
-                                                   
-                        prose
-                        max-w-2xl
-                        mx-auto
-                        bg-base01
-                        px-14 py-3
-                        border border-base02
-                        shadow-xl
-                        rounded-none min-[42rem]:rounded-2xl
-                    ",
-                    RenderedDoccument { path }
+        NotePage {
+            nav { class: "slate-note-navigation", aria_label: "Notes",
+                button {
+                    onclick: move |_| {
+                        #[cfg(target_arch = "wasm32")]
+                        let can_go_back = web_sys::window()
+                            .and_then(|window| window.history().ok())
+                            .and_then(|history| history.length().ok())
+                            .is_some_and(|length| length > 1);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let can_go_back = nav.can_go_back();
+                        if can_go_back {
+                            nav.go_back();
+                        } else {
+                            nav.push(AppRoute::FileViewer { path: TypstFilePath("vault.typ".into()) });
+                        }
+                    },
+                    "‹ Back"
                 }
+                Picker {}
+                Link { to: AppRoute::Review {}, title: "Review flashcards (R)", "Review" }
             }
+            RenderedDoccument { path }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn NotePage(children: Element) -> Element {
+    rsx! {
+        Base16Theme {}
+        document::Style { {include_str!("notes.css")} }
+        main {
+            class: "slate-page",
+            tabindex: -1,
+            onmounted: move |event| async move {
+                let _ = event.data().set_focus(true).await;
+            },
+            article { {children} }
         }
     }
 }

@@ -14,3 +14,11 @@ slate-client = { path = "../client", features = ["server"] }
 slate-server = { path = "../server" }
 tokio = { version = "1.52.3", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
 url = "2.5.8"
+base64 = "0.22"
+crossterm = "0.29"
+fastrand = "2"
+image = { version = "0.25", default-features = false, features = ["png","jpeg","gif","webp"] }
+resvg = "0.45.1"
+scraper = { version = "0.24", default-features = false }
+slate-shared = { path = "../shared" }
+unicode-width = "0.2"
